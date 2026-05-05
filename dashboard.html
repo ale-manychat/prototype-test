@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Usage Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 32px;
+      border-bottom: 1px solid #1e2433;
+    }
+    header h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
+    header span { font-size: 13px; color: #64748b; }
+
+    .range-tabs {
+      display: flex;
+      gap: 4px;
+      background: #1a1f2e;
+      border-radius: 8px;
+      padding: 4px;
+    }
+    .range-tabs button {
+      background: none;
+      border: none;
+      color: #64748b;
+      font-size: 13px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .range-tabs button.active {
+      background: #2d3748;
+      color: #e2e8f0;
+    }
+
+    main { padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .kpi {
+      background: #141928;
+      border: 1px solid #1e2433;
+      border-radius: 12px;
+      padding: 20px 22px;
+    }
+    .kpi .label {
+      font-size: 12px;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 10px;
+    }
+    .kpi .value {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    .kpi .delta {
+      font-size: 12px;
+      margin-top: 6px;
+    }
+    .kpi .delta.up { color: #4ade80; }
+    .kpi .delta.down { color: #f87171; }
+
+    .charts-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+    }
+
+    .card {
+      background: #141928;
+      border: 1px solid #1e2433;
+      border-radius: 12px;
+      padding: 22px;
+    }
+    .card h2 {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 18px;
+      color: #94a3b8;
+    }
+
+    .chart-wrap { position: relative; }
+
+    .bottom-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    thead th {
+      text-align: left;
+      padding: 8px 10px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #475569;
+      border-bottom: 1px solid #1e2433;
+    }
+    tbody tr {
+      border-bottom: 1px solid #1a1f2e;
+      transition: background 0.1s;
+    }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #1a1f2e; }
+    tbody td { padding: 10px 10px; color: #cbd5e1; }
+    tbody td:last-child { text-align: right; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .badge.opus { background: #312e81; color: #a5b4fc; }
+    .badge.sonnet { background: #1e3a5f; color: #7dd3fc; }
+    .badge.haiku { background: #14532d; color: #86efac; }
+
+    .model-list { display: flex; flex-direction: column; gap: 12px; }
+    .model-row { display: flex; align-items: center; gap: 10px; }
+    .model-row .name { font-size: 13px; flex: 1; }
+    .model-row .bar-wrap { flex: 2; background: #1a1f2e; border-radius: 4px; height: 6px; }
+    .model-row .bar { height: 6px; border-radius: 4px; }
+    .model-row .pct { font-size: 12px; color: #64748b; width: 36px; text-align: right; }
+
+    /* Tour */
+    .tour-highlight {
+      position: relative;
+      z-index: 1001;
+      box-shadow: 0 0 0 4px #6366f1, 0 0 0 9999px rgba(0,0,0,0.65) !important;
+      border-radius: 12px;
+      transition: box-shadow 0.2s;
+    }
+
+    #tour-tooltip {
+      position: fixed;
+      z-index: 1002;
+      background: #1a1f2e;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 16px 18px;
+      width: 300px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+      display: none;
+    }
+
+    #tour-tooltip.center {
+      width: 360px;
+      top: 50% !important;
+      left: 50% !important;
+      transform: translate(-50%, -50%) !important;
+    }
+
+    #tour-text {
+      font-size: 14px;
+      line-height: 1.55;
+      color: #e2e8f0;
+      margin-bottom: 14px;
+    }
+
+    #tour-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #tour-progress { font-size: 12px; color: #475569; }
+
+    #tour-actions { display: flex; gap: 8px; align-items: center; }
+
+    #tour-skip {
+      background: none;
+      border: none;
+      color: #475569;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 5px 8px;
+    }
+    #tour-skip:hover { color: #94a3b8; }
+
+    #tour-next {
+      background: #6366f1;
+      border: none;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    #tour-next:hover { background: #5254cc; }
+
+    #tour-arrow {
+      position: absolute;
+      display: none;
+      width: 10px;
+      height: 10px;
+      background: #1a1f2e;
+    }
+
+    #tour-trigger {
+      background: none;
+      border: 1px solid #2d3748;
+      color: #94a3b8;
+      font-size: 13px;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    #tour-trigger:hover { border-color: #6366f1; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>AI Usage Dashboard</h1>
+  <div style="display:flex;align-items:center;gap:16px;">
+    <span>Last updated: May 5, 2026</span>
+    <button id="tour-trigger" onclick="startTour()">Take a tour</button>
+    <div id="tour-range" class="range-tabs">
+      <button onclick="setRange(this,'7d')">7d</button>
+      <button onclick="setRange(this,'30d')" class="active">30d</button>
+      <button onclick="setRange(this,'90d')">90d</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- KPIs -->
+  <div id="tour-kpi" class="kpi-row">
+    <div class="kpi">
+      <div class="label">Total Requests</div>
+      <div class="value">48,291</div>
+      <div class="delta up">↑ 12% vs last period</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Tokens Used</div>
+      <div class="value">142M</div>
+      <div class="delta up">↑ 18% vs last period</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Est. Cost</div>
+      <div class="value">$3,847</div>
+      <div class="delta down">↑ 21% vs last period</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Avg Latency</div>
+      <div class="value">1.4s</div>
+      <div class="delta up">↓ 8% vs last period</div>
+    </div>
+  </div>
+
+  <!-- Main charts -->
+  <div class="charts-row">
+    <div id="tour-requests" class="card">
+      <h2>Requests over time</h2>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="requestsChart"></canvas>
+      </div>
+    </div>
+    <div id="tour-tokens" class="card">
+      <h2>Token split (input vs output)</h2>
+      <div class="chart-wrap" style="height:220px">
+        <canvas id="tokenSplitChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom row -->
+  <div class="bottom-row">
+    <div id="tour-cost" class="card">
+      <h2>Cost by model</h2>
+      <div class="chart-wrap" style="height:200px">
+        <canvas id="costChart"></canvas>
+      </div>
+    </div>
+    <div id="tour-models" class="card">
+      <h2>Model usage share</h2>
+      <div class="model-list" style="margin-top:8px">
+        <div class="model-row">
+          <span class="name"><span class="badge opus">Opus</span></span>
+          <div class="bar-wrap"><div class="bar" style="width:38%;background:#6366f1"></div></div>
+          <span class="pct">38%</span>
+        </div>
+        <div class="model-row">
+          <span class="name"><span class="badge sonnet">Sonnet</span></span>
+          <div class="bar-wrap"><div class="bar" style="width:45%;background:#38bdf8"></div></div>
+          <span class="pct">45%</span>
+        </div>
+        <div class="model-row">
+          <span class="name"><span class="badge haiku">Haiku</span></span>
+          <div class="bar-wrap"><div class="bar" style="width:17%;background:#4ade80"></div></div>
+          <span class="pct">17%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent calls table -->
+  <div id="tour-table" class="card">
+    <h2>Recent API calls</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Model</th>
+          <th>Feature</th>
+          <th>Input tokens</th>
+          <th>Output tokens</th>
+          <th>Latency</th>
+          <th>Cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>2026-05-05 14:32:01</td>
+          <td><span class="badge sonnet">Sonnet</span></td>
+          <td>Chat reply</td>
+          <td>1,204</td>
+          <td>382</td>
+          <td>1.1s</td>
+          <td>$0.012</td>
+        </tr>
+        <tr>
+          <td>2026-05-05 14:28:44</td>
+          <td><span class="badge opus">Opus</span></td>
+          <td>Flow analysis</td>
+          <td>4,891</td>
+          <td>1,023</td>
+          <td>2.8s</td>
+          <td>$0.187</td>
+        </tr>
+        <tr>
+          <td>2026-05-05 14:21:09</td>
+          <td><span class="badge haiku">Haiku</span></td>
+          <td>Intent classify</td>
+          <td>312</td>
+          <td>48</td>
+          <td>0.3s</td>
+          <td>$0.001</td>
+        </tr>
+        <tr>
+          <td>2026-05-05 14:18:55</td>
+          <td><span class="badge sonnet">Sonnet</span></td>
+          <td>Summarization</td>
+          <td>2,640</td>
+          <td>510</td>
+          <td>1.4s</td>
+          <td>$0.023</td>
+        </tr>
+        <tr>
+          <td>2026-05-05 14:11:30</td>
+          <td><span class="badge opus">Opus</span></td>
+          <td>Agent reasoning</td>
+          <td>7,102</td>
+          <td>2,214</td>
+          <td>3.9s</td>
+          <td>$0.341</td>
+        </tr>
+        <tr>
+          <td>2026-05-05 14:05:17</td>
+          <td><span class="badge haiku">Haiku</span></td>
+          <td>Keyword extract</td>
+          <td>489</td>
+          <td>72</td>
+          <td>0.2s</td>
+          <td>$0.001</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+
+<!-- Tour tooltip -->
+<div id="tour-tooltip">
+  <p id="tour-text"></p>
+  <div id="tour-footer">
+    <span id="tour-progress"></span>
+    <div id="tour-actions">
+      <button id="tour-skip" onclick="endTour()">Skip tour</button>
+      <button id="tour-next" onclick="nextStep()">Next</button>
+    </div>
+  </div>
+  <div id="tour-arrow"></div>
+</div>
+
+<script>
+  function setRange(el, range) {
+    document.querySelectorAll('.range-tabs button').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+  }
+
+  const gridColor = '#1e2433';
+  const tickColor = '#475569';
+
+  const sharedOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11 } } },
+      y: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11 } } },
+    }
+  };
+
+  // Requests over time
+  const days = ['Apr 6','Apr 9','Apr 12','Apr 15','Apr 18','Apr 21','Apr 24','Apr 27','Apr 30','May 3','May 5'];
+  new Chart(document.getElementById('requestsChart'), {
+    type: 'line',
+    data: {
+      labels: days,
+      datasets: [{
+        data: [1100, 1340, 1280, 1560, 1820, 1640, 1900, 2100, 1980, 2240, 1930],
+        borderColor: '#6366f1',
+        backgroundColor: 'rgba(99,102,241,0.1)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 3,
+        pointBackgroundColor: '#6366f1',
+      }]
+    },
+    options: sharedOptions
+  });
+
+  // Token split doughnut
+  new Chart(document.getElementById('tokenSplitChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Input tokens', 'Output tokens'],
+      datasets: [{
+        data: [98, 44],
+        backgroundColor: ['#6366f1', '#38bdf8'],
+        borderWidth: 0,
+        hoverOffset: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '68%',
+      plugins: {
+        legend: {
+          display: true,
+          position: 'bottom',
+          labels: { color: '#94a3b8', font: { size: 12 }, padding: 16, boxWidth: 12 }
+        }
+      }
+    }
+  });
+
+  // Tour
+  const tourSteps = [
+    { target: null,           text: "Your AI usage, all in one place. Here’s a quick tour.",                               position: 'center' },
+    { target: 'tour-kpi',     text: "Key metrics for requests, cost, tokens, and latency at a glance.",                       position: 'bottom' },
+    { target: 'tour-range',   text: "Switch between 7, 30, or 90 days to adjust the full view.",                              position: 'bottom' },
+    { target: 'tour-requests',text: "See daily request volume and spot spikes or drops.",                                     position: 'bottom' },
+    { target: 'tour-tokens',  text: "How your token usage splits between prompts and responses.",                             position: 'bottom' },
+    { target: 'tour-cost',    text: "Spending per model so you know where your budget goes.",                                 position: 'top'    },
+    { target: 'tour-models',  text: "How your requests split across Opus, Sonnet, and Haiku.",                               position: 'top'    },
+    { target: 'tour-table',   text: "Your latest API calls with model, cost, and performance details.",                      position: 'top'    },
+  ];
+
+  let currentStep = 0;
+  let highlightedEl = null;
+
+  function startTour() {
+    currentStep = 0;
+    showStep(0);
+  }
+
+  function showStep(idx) {
+    const step = tourSteps[idx];
+    const tooltip = document.getElementById('tour-tooltip');
+    const textEl = document.getElementById('tour-text');
+    const progressEl = document.getElementById('tour-progress');
+    const nextBtn = document.getElementById('tour-next');
+    const arrow = document.getElementById('tour-arrow');
+
+    if (highlightedEl) { highlightedEl.classList.remove('tour-highlight'); highlightedEl = null; }
+
+    textEl.textContent = step.text;
+    progressEl.textContent = (idx + 1) + ' of ' + tourSteps.length;
+    nextBtn.textContent = idx === tourSteps.length - 1 ? 'Done' : 'Next';
+    arrow.style.display = 'none';
+    tooltip.style.display = 'block';
+
+    if (!step.target) {
+      tooltip.className = 'center';
+      tooltip.style.top = '';
+      tooltip.style.left = '';
+      tooltip.style.width = '';
+    } else {
+      tooltip.className = '';
+      const target = document.getElementById(step.target);
+      target.classList.add('tour-highlight');
+      highlightedEl = target;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => positionTooltip(target, step.position), 320);
+    }
+  }
+
+  function positionTooltip(target, position) {
+    const tooltip = document.getElementById('tour-tooltip');
+    const arrow = document.getElementById('tour-arrow');
+    const rect = target.getBoundingClientRect();
+    const tw = 300, gap = 14;
+    const th = tooltip.offsetHeight || 90;
+    let top, left;
+
+    if (position === 'bottom') {
+      top = rect.bottom + gap;
+      left = rect.left + rect.width / 2 - tw / 2;
+      arrow.style.cssText = 'display:block;top:-5px;bottom:auto;left:50%;transform:translateX(-50%) rotate(45deg);border-bottom:none;border-right:none;border-top:1px solid #2d3748;border-left:1px solid #2d3748;background:#1a1f2e;width:10px;height:10px;position:absolute;';
+    } else {
+      top = rect.top - th - gap;
+      left = rect.left + rect.width / 2 - tw / 2;
+      arrow.style.cssText = 'display:block;bottom:-5px;top:auto;left:50%;transform:translateX(-50%) rotate(45deg);border-top:none;border-left:none;border-bottom:1px solid #2d3748;border-right:1px solid #2d3748;background:#1a1f2e;width:10px;height:10px;position:absolute;';
+    }
+
+    left = Math.max(16, Math.min(left, window.innerWidth - tw - 16));
+    top = Math.max(16, top);
+    tooltip.style.top = top + 'px';
+    tooltip.style.left = left + 'px';
+    tooltip.style.width = tw + 'px';
+  }
+
+  function nextStep() {
+    if (currentStep === tourSteps.length - 1) { endTour(); return; }
+    currentStep++;
+    showStep(currentStep);
+  }
+
+  function endTour() {
+    document.getElementById('tour-tooltip').style.display = 'none';
+    if (highlightedEl) { highlightedEl.classList.remove('tour-highlight'); highlightedEl = null; }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (document.getElementById('tour-tooltip').style.display === 'none') return;
+    if (e.key === 'Escape') endTour();
+    if (e.key === 'ArrowRight' || e.key === 'Enter') nextStep();
+  });
+
+  // Cost by model bar
+  new Chart(document.getElementById('costChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Opus', 'Sonnet', 'Haiku'],
+      datasets: [{
+        data: [2310, 1390, 147],
+        backgroundColor: ['#6366f1', '#38bdf8', '#4ade80'],
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      ...sharedOptions,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 12 } } },
+        y: {
+          grid: { color: gridColor },
+          ticks: { color: tickColor, font: { size: 11 }, callback: v => '$' + v.toLocaleString() }
+        }
+      }
+    }
+  });
+</script>
+
+</body>
+</html>
