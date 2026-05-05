@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git init *)",
+      "Bash(git remote *)",
+      "Bash(git push *)",
+      "Bash(sudo npm install -g vercel)",
+      "Bash(vercel --yes --name ai-usage-dashboard)"
+    ]
+  }
+}
